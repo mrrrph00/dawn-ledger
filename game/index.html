@@ -37,6 +37,9 @@ button:disabled{opacity:.45;cursor:default}
   <div class="row"><span>💰 Coins</span><b id="coins">$0</b></div>
   <div class="row"><span>🧺 In basket (unsold)</span><b id="basket">$0</b></div>
   <div class="row"><span>📒 Day's worth so far</span><b id="worth">$0</b></div>
+  <div style="height:12px;background:#e4d29a;border-radius:7px;overflow:hidden;border:1px solid #c9ae6d">
+    <div id="goalbar" style="height:100%;width:0%;background:linear-gradient(90deg,#57c84a,#2e7d4f);transition:width .4s"></div></div>
+  <div class="row"><span>🔥 Perfect-hook streak</span><b id="streak">×0</b></div>
   <h2>Catch log</h2>
   <div id="log"><div class="empty">Nothing yet — cast your line.</div></div>
   <h2>Lake guide · $/kg</h2>
@@ -72,7 +75,7 @@ function freshDay(day,coins,up){
  return {day,coins,up,mins:360,state:'aim',aimX:560,power:0,charging:false,
   bob:null,fish:[],hooked:null,tension:0,biteAt:0,biteWindow:0,msg:'Aim with the mouse, hold to charge, release to cast!',
   msgT:0,banner:null,count:0,log:[],basket:0,soldToday:0,casts:0,paused:false,help:false,muted:false,
-  splash:[],ripples:[],t:0,dayOver:false,reeling:false,surge:0};
+  splash:[],ripples:[],t:0,dayOver:false,reeling:false,surge:0,streak:0,bestStreak:0,hookQ:''};
 }
 S=freshDay(1,0,{rod:0,reel:0,bait:0});
 for(let i=0;i<7;i++)spawnFish(true);
@@ -107,24 +110,35 @@ function cast(){
 }
 function hookFish(){
  const sp=pickSpecies();
+ // Hook timing quality: striking early in the bite window is PERFECT and
+ // builds a streak that pays a bonus on every landed fish.
+ S.hookQ=S.biteWindow>0.82?'PERFECT':(S.biteWindow>0.45?'GOOD':'LATE');
+ if(S.hookQ==='PERFECT'){S.streak++;S.bestStreak=Math.max(S.bestStreak,S.streak)}
+ else if(S.hookQ==='LATE')S.streak=0;
  const kg=+(sp.min+Math.pow(Math.random(),1.4)*(sp.max-sp.min)).toFixed(2);
  S.hooked={sp,kg,x:S.bob.x,y:WATER+26,stamina:55+sp.str*70,ph:0};
  S.state='reeling';S.tension=35;S.surge=2+Math.random()*2;
  splash(S.bob.x,26);beep(880,.15,'triangle',.07);
- say('Hooked a '+sp.name+'! Hold to reel — ease off before the line snaps!');
+ say((S.hookQ==='PERFECT'?'⭐ PERFECT HOOK! Streak ×'+S.streak+' — ':'')+
+     'Hooked a '+sp.name+'! Hold to reel — ease off before the line snaps!');
 }
 function splash(x,n){for(let i=0;i<n;i++)S.splash.push({x:x+(Math.random()-.5)*36,y:WATER,vx:(Math.random()-.5)*3,vy:-2-Math.random()*3.4,l:1})}
 function landFish(){
- const h=S.hooked,val=Math.round(h.kg*h.sp.per);
+ const h=S.hooked,base=Math.round(h.kg*h.sp.per);
+ const bonus=S.streak>1?S.streak*3:0,val=base+bonus;
+ const stars=h.sp.per>=70?'★★★':(h.sp.per>=40?'★★':(h.sp.per>=20?'★':''));
  S.count++;S.basket+=val;
- S.log.unshift({n:S.count,name:h.sp.name,kg:h.kg,val});
- S.banner={text:'🐟 Catch #'+S.count+' counted!',sub:h.sp.name+' · '+h.kg+' kg · worth $'+val,t:3.2};
+ S.log.unshift({n:S.count,name:h.sp.name,kg:h.kg,val,stars});
+ S.banner={text:'🐟 Catch #'+S.count+' counted!',
+   sub:h.sp.name+(stars?' '+stars:'')+' · '+h.kg+' kg · worth $'+val+
+       (bonus?'  (incl. 🔥 streak bonus $'+bonus+')':''),t:3.2};
  splash(250,34);beep(660,.14,'triangle',.07);setTimeout(()=>beep(990,.2,'triangle',.07),130);
  S.hooked=null;S.bob=null;S.state='aim';S.tension=0;
  say('In the basket! Cast again, or sell at the shop (S).');
  if(S.mins>=1140)endDay();
 }
 function loseFish(why){
+ S.streak=0;
  splash(S.hooked?S.hooked.x:500,20);beep(180,.3,'sawtooth',.04);
  say(why);S.hooked=null;S.bob=null;S.state='aim';S.tension=0;
  if(S.mins>=1140)endDay();
@@ -158,11 +172,13 @@ function syncPanel(){
  document.getElementById('coins').textContent='$'+S.coins;
  document.getElementById('basket').textContent='$'+S.basket;
  document.getElementById('worth').textContent='$'+(S.soldToday+S.basket)+' / $150';
+ document.getElementById('goalbar').style.width=Math.min(100,(S.soldToday+S.basket)/150*100)+'%';
+ document.getElementById('streak').textContent='×'+S.streak+(S.bestStreak>1?'  (best ×'+S.bestStreak+')':'');
  const sellBtn=document.getElementById('sell');
  sellBtn.disabled=!S.basket;sellBtn.textContent=S.basket?('Sell basket · +$'+S.basket):'Sell basket';
  const log=document.getElementById('log');
  log.innerHTML=S.log.length?S.log.slice(0,9).map(e=>
-   `<div><span>#${e.n} ${e.name} · ${e.kg}kg</span><b>$${e.val}</b></div>`).join('')
+   `<div><span>#${e.n} ${e.name}${e.stars?' <span style="color:#b8860b">'+e.stars+'</span>':''} · ${e.kg}kg</span><b>$${e.val}</b></div>`).join('')
    :'<div class="empty">Nothing yet — cast your line.</div>';
  for(const k of['rod','reel','bait']){
    const b=document.getElementById('buy'+k[0].toUpperCase()+k.slice(1)),c=upCost(k);
@@ -260,16 +276,28 @@ function drawFish(x,y,dir,scale,sp,ph,alpha){
  ctx.fillStyle=sp.col;ctx.beginPath();ctx.moveTo(-6,-12);ctx.lineTo(8,-24);ctx.lineTo(16,-11);ctx.closePath();ctx.fill();
  ctx.fillStyle='rgba(255,255,255,.35)';
  for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(-12+i*13,-3,5,0,7);ctx.fill()}
+ // gill curve, lateral line and pectoral fin so the fish reads as a fish
+ ctx.strokeStyle='rgba(10,30,44,.45)';ctx.lineWidth=2;
+ ctx.beginPath();ctx.arc(14,0,11,-1.1,1.1);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(-28,1);ctx.quadraticCurveTo(0,-3,26,0);ctx.stroke();
+ ctx.fillStyle=sp.col;ctx.globalAlpha=alpha*.85;
+ ctx.beginPath();ctx.moveTo(8,8);ctx.lineTo(-4,20+wag*8);ctx.lineTo(16,13);ctx.closePath();ctx.fill();
+ ctx.globalAlpha=alpha;
  ctx.fillStyle='#10202e';ctx.beginPath();ctx.arc(24,-4,3.4,0,7);ctx.fill();
  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(25,-5,1.3,0,7);ctx.fill();
  ctx.restore();
 }
 function draw(){
- const m=skyMix();const dm=m<.65?m*.25:.1625+(m-.65)/.35*.8375; // colours stay daytime until late
+ const m=skyMix();
+ // Three-phase sky: warm dawn, clear blue midday, ember dusk.
+ const dawn=m<.3?1-m/.3:0,dusk=m>.72?(m-.72)/.28:0,dm=dusk;
+ const skyTop=[86,164,224].map((v,i)=>Math.round(v+(248-86)*0+ [ -34,-58,10][i]*dawn + [ -52,-86,-40][i]*dusk));
+ const skyMid=[168,214,240].map((v,i)=>Math.round(v+[84,-9,-100][i]*dawn+[-10,-94,-156][i]*dusk));
+ const skyLow=[214,238,248].map((v,i)=>Math.round(v+[41,-12,-78][i]*dawn+[-34,-78,-152][i]*dusk));
  const sky=ctx.createLinearGradient(0,0,0,WATER);
- sky.addColorStop(0,mixc([126,178,222],[52,48,102],dm));
- sky.addColorStop(.65,mixc([252,205,140],[238,120,84],dm));
- sky.addColorStop(1,mixc([255,226,170],[250,160,96],dm));
+ sky.addColorStop(0,`rgb(${skyTop.join(',')})`);
+ sky.addColorStop(.65,`rgb(${skyMid.join(',')})`);
+ sky.addColorStop(1,`rgb(${skyLow.join(',')})`);
  ctx.fillStyle=sky;ctx.fillRect(0,0,W,WATER);
  // sun
  const sx=lerp(180,790,m),sy=340-Math.sin(m*Math.PI)*215;
@@ -367,7 +395,10 @@ function draw(){
    ctx.strokeStyle=S.tension>80?'#ff5a3a':'rgba(255,255,255,.97)';ctx.lineWidth=3;
    ctx.beginPath();ctx.moveTo(tipX,tipY);
    ctx.quadraticCurveTo((tipX+h.x)/2,(tipY+h.y)/2-14,h.x+30,h.y-6);ctx.stroke();
-   drawFish(h.x,h.y,-1,.95+h.kg*.14,h.sp,h.ph,1);   // fish on the end of the line, at the surface
+   drawFish(h.x,h.y,-1,1.15+h.kg*.16,h.sp,h.ph,1);   // fish on the end of the line, at the surface
+   // stamina bar under the hooked fish: empty it or haul it to the pier
+   ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(h.x-52,h.y+34,104,10);
+   ctx.fillStyle='#57c84a';ctx.fillRect(h.x-50,h.y+36,100*Math.max(0,Math.min(1,h.stamina/120)),6);
    // tension meter
    ctx.fillStyle='rgba(0,0,0,.55)';ctx.beginPath();ctx.roundRect(296,66,428,44,10);ctx.fill();
    const g=ctx.createLinearGradient(304,0,716,0);
@@ -395,7 +426,7 @@ function draw(){
  ctx.font='17px Georgia';
  ctx.fillText('🕐 '+clockStr()+'  Day '+S.day,238,35);
  ctx.fillText('🐟 Catch counted: '+S.count,392,35);
- ctx.fillText('💰 $'+S.coins+'   🧺 $'+S.basket+'   📒 Day worth $'+(S.soldToday+S.basket)+'/150',600,35);
+ ctx.fillText('💰 $'+S.coins+'   🧺 $'+S.basket+'   📒 Day worth $'+(S.soldToday+S.basket)+'/150'+(S.streak>0?'   🔥×'+S.streak:''),560,35);
  // day progress bar
  ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(0,54,W,5);
  ctx.fillStyle='#f2c018';ctx.fillRect(0,54,W*Math.min(1,(S.mins-360)/780),5);
@@ -407,10 +438,10 @@ function draw(){
    ctx.fillStyle='#ffeeb8';ctx.fillText(S.msg,W/2,H-31);}
  if(S.banner){ctx.textAlign='center';
    ctx.fillStyle='rgba(20,70,40,.88)';
-   ctx.beginPath();ctx.roundRect(W/2-250,120,500,104,18);ctx.fill();
+   ctx.beginPath();ctx.roundRect(W/2-310,120,620,104,18);ctx.fill();
    ctx.strokeStyle='#ffeeb8';ctx.lineWidth=3;ctx.stroke();
    ctx.fillStyle='#fff';ctx.font='bold 36px Georgia';ctx.fillText(S.banner.text,W/2,166);
-   ctx.font='22px Georgia';ctx.fillStyle='#ffeeb8';ctx.fillText(S.banner.sub,W/2,200);}
+   ctx.font='20px Georgia';ctx.fillStyle='#ffeeb8';ctx.fillText(S.banner.sub,W/2,200);}
  if(S.help||S.paused||S.dayOver){
    ctx.fillStyle='rgba(6,16,26,.82)';ctx.fillRect(0,0,W,H);
    ctx.fillStyle='#fff';ctx.textAlign='center';
@@ -418,7 +449,7 @@ function draw(){
      const worth=S.soldToday+S.basket;
      ctx.font='bold 46px Georgia';ctx.fillText('🌅 Day '+S.day+' — the ledger closes',W/2,210);
      ctx.font='25px Georgia';
-     ctx.fillText('🐟 Fish counted: '+S.count+'    🎣 Casts: '+S.casts,W/2,272);
+     ctx.fillText('🐟 Fish counted: '+S.count+'    🎣 Casts: '+S.casts+'    🔥 Best streak: ×'+S.bestStreak,W/2,272);
      ctx.fillText('🧺 Unsold basket: $'+S.basket+'    💰 Sold today: $'+S.soldToday,W/2,316);
      ctx.font='bold 34px Georgia';ctx.fillStyle=worth>=150?'#8fe388':'#ffd27a';
      ctx.fillText("📒 The day was worth $"+worth+(worth>=150?' — goal beaten!':' of $150'),W/2,376);
@@ -458,23 +489,25 @@ window.__stage=function(n){S.banner=null;S.hooked=null;
    S.log=[{n:2,name:'Rainbow Trout',kg:1.4,val:28},{n:1,name:'Bluegill',kg:.3,val:3}];
    S.fish[0].x=560;S.fish[0].y=WATER+70;S.fish[1].x=680;S.fish[1].y=WATER+110;
    say('Bobber down. Wait for the bite…');}
- if(n===2){S.mins=640;S.count=3;S.basket=43;
-   S.log=[{n:3,name:'Yellow Perch',kg:0.9,val:12},{n:2,name:'Rainbow Trout',kg:1.4,val:28},{n:1,name:'Bluegill',kg:.3,val:3}];
+ if(n===2){S.mins=640;S.count=3;S.basket=43;S.streak=3;S.bestStreak=3;S.hookQ='PERFECT';
+   S.log=[{n:3,name:'Yellow Perch',kg:0.9,val:12},{n:2,name:'Rainbow Trout',kg:1.4,val:28,stars:'★'},{n:1,name:'Bluegill',kg:.3,val:3}];
    S.hooked={sp:SPECIES[3],kg:2.6,x:600,y:WATER+22,stamina:64,ph:2};
    S.state='reeling';S.tension=58;S.reeling=true;S.bob=null;
-   say('Hooked a Largemouth Bass! Hold to reel — ease off before the line snaps!');}
- if(n===3){S.mins=840;S.count=6;S.basket=66;S.coins=82;S.soldToday=122;S.up={rod:1,reel:0,bait:0};
-   S.log=[{n:6,name:'Koi',kg:1.2,val:66},{n:5,name:'Channel Catfish',kg:2.0,val:44},
-          {n:4,name:'Largemouth Bass',kg:1.8,val:43},{n:3,name:'Yellow Perch',kg:.9,val:12},
-          {n:2,name:'Rainbow Trout',kg:1.0,val:20},{n:1,name:'Bluegill',kg:.3,val:3}];
+   say('⭐ PERFECT HOOK! Streak ×3 — Hooked a Largemouth Bass! Hold to reel!');}
+ if(n===3){S.mins=840;S.count=6;S.basket=75;S.coins=82;S.soldToday=122;S.up={rod:1,reel:0,bait:0};
+   S.streak=3;S.bestStreak=3;
+   S.log=[{n:6,name:'Koi',kg:1.2,val:75,stars:'★★'},{n:5,name:'Channel Catfish',kg:2.0,val:44,stars:'★'},
+          {n:4,name:'Largemouth Bass',kg:1.8,val:43,stars:'★'},{n:3,name:'Yellow Perch',kg:.9,val:12},
+          {n:2,name:'Rainbow Trout',kg:1.0,val:20,stars:'★'},{n:1,name:'Bluegill',kg:.3,val:3}];
    S.state='aim';S.aimX=640;
-   S.banner={text:'🐟 Catch #6 counted!',sub:'Koi · 1.2 kg · worth $66',t:99};
+   S.banner={text:'🐟 Catch #6 counted!',sub:'Koi ★★ · 1.2 kg · worth $75  (incl. 🔥 streak bonus $9)',t:99};
    say('In the basket! Cast again, or sell at the shop (S).');}
  if(n===4){S.mins=1140;S.count=8;S.casts=14;S.basket=49;S.soldToday=196;S.coins=76;
+   S.bestStreak=4;S.streak=0;
    S.up={rod:1,reel:1,bait:1};
-   S.log=[{n:8,name:'Moon Eel',kg:.7,val:49},{n:7,name:'Largemouth Bass',kg:1.7,val:41},
-          {n:6,name:'Koi',kg:.8,val:44},{n:5,name:'Channel Catfish',kg:2.0,val:44},
-          {n:4,name:'Largemouth Bass',kg:1.5,val:36},{n:3,name:'Rainbow Trout',kg:.9,val:18},
+   S.log=[{n:8,name:'Moon Eel',kg:.7,val:49,stars:'★★★'},{n:7,name:'Largemouth Bass',kg:1.7,val:41,stars:'★'},
+          {n:6,name:'Koi',kg:.8,val:44,stars:'★★'},{n:5,name:'Channel Catfish',kg:2.0,val:44,stars:'★'},
+          {n:4,name:'Largemouth Bass',kg:1.5,val:36,stars:'★'},{n:3,name:'Rainbow Trout',kg:.9,val:18,stars:'★'},
           {n:2,name:'Yellow Perch',kg:.8,val:10},{n:1,name:'Bluegill',kg:.3,val:3}];
    endDay();}
  syncPanel();draw();

@@ -5,6 +5,8 @@
 // the day (06:00–19:00, each cast costs 25 minutes) closes with a ledger
 // summary of what the day was worth against a $150 goal. Upgrades (rod,
 // reel, bait), 8 species including a dusk-only Moon Eel, dawn-to-dusk sky.
+// Perfect-hook streaks pay a bonus on landed fish; rarity stars mark the
+// catch log, and a goal bar tracks the day's worth against $150.
 // This entrypoint copies the playable game and its screenshots into the
 // output directory and writes the judge's dossier with the vendored
 // make.fun game library from the competition kit, unchanged.

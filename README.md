@@ -8,7 +8,9 @@ You fish from a pier from dawn (06:00) to dusk (19:00). Every cast costs
 - **Cast** — mouse aims, hold to charge the power bar, release to cast
   (arrow keys + Space work too)
 - **Bite** — fish shadows gather under the bobber; when it plunges and
-  "!" appears, click / Space fast to hook
+  "!" appears, click / Space fast to hook. Strike instantly for a
+  ⭐ PERFECT HOOK: perfect hooks build a 🔥 streak that pays a bonus on
+  every landed fish, and a snapped line or late strike breaks it
 - **Reel** — hold to haul the fish in, release to ease the line-tension
   meter; fish surge, red tension snaps the line, slack lets them run
 - **Counted catch** — landed fish land in the basket (🧺 × N on the pier),
