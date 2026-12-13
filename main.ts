@@ -6,7 +6,9 @@
 // summary of what the day was worth against a $150 goal. Upgrades (rod,
 // reel, bait), 8 species including a dusk-only Moon Eel, dawn-to-dusk sky.
 // Perfect-hook streaks pay a bonus on landed fish; rarity stars mark the
-// catch log, and a goal bar tracks the day's worth against $150.
+// catch log, and a goal bar tracks the day's worth against $150. Three
+// rotating daily quests pay coin bonuses, and bait choice (worm, corn for
+// bass and carp, glow grub for Moon Eel and koi) steers which species bite.
 // This entrypoint copies the playable game and its screenshots into the
 // output directory and writes the judge's dossier with the vendored
 // make.fun game library from the competition kit, unchanged.

@@ -8,13 +8,13 @@ body{background:#0b1622;color:#eef6fb;font-family:Georgia,'Times New Roman',seri
 #wrap{display:flex;gap:14px;width:min(1320px,100%)}
 #stage{flex:1;position:relative}
 canvas{width:100%;height:auto;display:block;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.55);cursor:crosshair;background:#87b7d4}
-#panel{width:330px;flex:none;background:linear-gradient(180deg,#fdf6e0,#f3e5bd);color:#3a2c14;border-radius:14px;padding:16px 18px;box-shadow:0 18px 50px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:10px}
+#panel{width:330px;flex:none;background:linear-gradient(180deg,#fdf6e0,#f3e5bd);color:#3a2c14;border-radius:14px;padding:13px 16px;box-shadow:0 18px 50px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:7px}
 #panel h1{font-size:26px;letter-spacing:.5px}
 #panel h2{font-size:13px;text-transform:uppercase;letter-spacing:2px;color:#8a6d2f;border-bottom:2px solid #d9c07a;padding-bottom:4px}
 .sub{font-style:italic;color:#6b5626;font-size:13px;margin-top:-6px}
 .row{display:flex;justify-content:space-between;font-size:15px}
 .big{font-size:30px;font-weight:bold}
-#log{flex:1;min-height:150px;overflow:hidden;font-size:14px}
+#log{flex:1;min-height:84px;overflow:hidden;font-size:14px}
 #log div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dotted #c9ae6d}
 #log .empty{color:#8a7648;font-style:italic;border:none}
 button{font-family:inherit;font-size:15px;padding:9px 10px;border-radius:9px;border:2px solid #8a6d2f;background:#fff8e2;color:#3a2c14;cursor:pointer;width:100%}
@@ -40,6 +40,12 @@ button:disabled{opacity:.45;cursor:default}
   <div style="height:12px;background:#e4d29a;border-radius:7px;overflow:hidden;border:1px solid #c9ae6d">
     <div id="goalbar" style="height:100%;width:0%;background:linear-gradient(90deg,#57c84a,#2e7d4f);transition:width .4s"></div></div>
   <div class="row"><span>🔥 Perfect-hook streak</span><b id="streak">×0</b></div>
+  <h2>Today's quests</h2>
+  <div id="quests" style="font-size:13.5px;line-height:1.65;color:#5a4720"></div>
+  <h2>Bait on the hook</h2>
+  <div class="shop">
+    <button id="baitWorm"></button><button id="baitCorn"></button><button id="baitGlow"></button>
+  </div>
   <h2>Catch log</h2>
   <div id="log"><div class="empty">Nothing yet — cast your line.</div></div>
   <h2>Lake guide · $/kg</h2>
@@ -52,7 +58,7 @@ button:disabled{opacity:.45;cursor:default}
     <button id="buyRod"></button><button id="buyReel"></button><button id="buyBait"></button>
   </div>
   <div class="keys"><b>Mouse</b> aim · hold &amp; release to cast · hold to reel, release to ease tension<br>
-  <b>←/→</b> aim · <b>Space</b> cast / hook / reel · <b>S</b> sell · <b>H</b> help · <b>P</b> pause · <b>M</b> mute</div>
+  <b>1/2/3</b> bait · <b>←/→</b> aim · <b>Space</b> cast / hook / reel · <b>S</b> sell · <b>H</b> help · <b>P</b> pause · <b>M</b> mute</div>
  </aside>
 </div>
 <script>
@@ -75,7 +81,25 @@ function freshDay(day,coins,up){
  return {day,coins,up,mins:360,state:'aim',aimX:560,power:0,charging:false,
   bob:null,fish:[],hooked:null,tension:0,biteAt:0,biteWindow:0,msg:'Aim with the mouse, hold to charge, release to cast!',
   msgT:0,banner:null,count:0,log:[],basket:0,soldToday:0,casts:0,paused:false,help:false,muted:false,
-  splash:[],ripples:[],t:0,dayOver:false,reeling:false,surge:0,streak:0,bestStreak:0,hookQ:''};
+  splash:[],ripples:[],t:0,dayOver:false,reeling:false,surge:0,streak:0,bestStreak:0,hookQ:'',
+  bait:'worm',quests:makeQuests(day)};
+}
+const BAITS={
+ worm:{label:'🪱 Worm',desc:'balanced lake',fav:null,mult:1},
+ corn:{label:'🌽 Corn',desc:'bass & carp ×2.4',fav:['Largemouth Bass','Golden Carp','Koi'],mult:2.4},
+ glow:{label:'✨ Glow grub',desc:'eel & koi ×3',fav:['Moon Eel','Koi','Golden Carp'],mult:3},
+};
+function makeQuests(day){
+ const pool=[
+  {id:'count5',label:'Count 5 fish',goal:5,bonus:12,get:s=>s.count},
+  {id:'perfect3',label:'Best perfect streak ×3',goal:3,bonus:15,get:s=>s.bestStreak},
+  {id:'rare2',label:'Land 2 starred fish ★',goal:2,bonus:18,get:s=>s.log.filter(e=>e.stars).length},
+  {id:'big2',label:'Land a 2 kg+ fish',goal:1,bonus:14,get:s=>s.log.some(e=>e.kg>=2)?1:0},
+  {id:'worth90',label:'Day worth $90',goal:90,bonus:20,get:s=>s.soldToday+s.basket},
+ ];
+ const rot=(day-1)%pool.length;
+ return pool.slice(rot).concat(pool.slice(0,rot)).slice(0,3)
+   .map(q=>({...q,done:false}));
 }
 S=freshDay(1,0,{rod:0,reel:0,bait:0});
 for(let i=0;i<7;i++)spawnFish(true);
@@ -97,7 +121,9 @@ function mixc(c1,c2,t){return `rgb(${c1.map((v,i)=>Math.round(lerp(v,c2[i],t))).
 function say(m){S.msg=m;S.msgT=4}
 function pickSpecies(){
  const dusk=S.mins>=1020;
- let pool=SPECIES.filter(s=>!s.dusk||dusk).map(s=>({...s,w:s.w*(s.per>40?1+S.up.bait*.9:1)}));
+ let pool=SPECIES.filter(s=>!s.dusk||dusk).map(s=>({...s,
+   w:s.w*(s.per>40?1+S.up.bait*.9:1)*
+     (BAITS[S.bait].fav&&BAITS[S.bait].fav.includes(s.name)?BAITS[S.bait].mult:1)}));
  let tot=pool.reduce((a,s)=>a+s.w,0),r=Math.random()*tot;
  for(const s of pool){if((r-=s.w)<=0)return s} return pool[0];
 }
@@ -134,6 +160,7 @@ function landFish(){
        (bonus?'  (incl. 🔥 streak bonus $'+bonus+')':''),t:3.2};
  splash(250,34);beep(660,.14,'triangle',.07);setTimeout(()=>beep(990,.2,'triangle',.07),130);
  S.hooked=null;S.bob=null;S.state='aim';S.tension=0;
+ checkQuests();
  say('In the basket! Cast again, or sell at the shop (S).');
  if(S.mins>=1140)endDay();
 }
@@ -155,6 +182,13 @@ function nextDay(){
  say('Day '+S.day+'. Aim, hold, release to cast!');
  syncPanel();
 }
+function checkQuests(){
+ for(const q of S.quests){
+   if(!q.done&&q.get(S)>=q.goal){q.done=true;S.coins+=q.bonus;
+     S.banner={text:'📜 Quest complete!',sub:q.label+' · bonus +$'+q.bonus+' coins',t:3.4};
+     beep(1320,.22,'triangle',.07);}
+ }
+}
 function sell(){
  if(!S.basket)return;
  S.coins+=S.basket;S.soldToday+=S.basket;
@@ -174,6 +208,15 @@ function syncPanel(){
  document.getElementById('worth').textContent='$'+(S.soldToday+S.basket)+' / $150';
  document.getElementById('goalbar').style.width=Math.min(100,(S.soldToday+S.basket)/150*100)+'%';
  document.getElementById('streak').textContent='×'+S.streak+(S.bestStreak>1?'  (best ×'+S.bestStreak+')':'');
+ document.getElementById('quests').innerHTML=S.quests.map(q=>{
+   const cur=Math.min(q.goal,q.get(S));
+   return (q.done?'✅ ':'⬜ ')+q.label+' <b>'+cur+'/'+q.goal+'</b> · +$'+q.bonus;
+ }).join('<br>');
+ for(const k of['worm','corn','glow']){
+   const b=document.getElementById('bait'+k[0].toUpperCase()+k.slice(1));
+   b.innerHTML=BAITS[k].label+'<br>'+BAITS[k].desc+(S.bait===k?'<br><b>● on hook</b>':'<br>tap to use');
+   b.style.background=S.bait===k?'#ffe9a8':'';
+ }
  const sellBtn=document.getElementById('sell');
  sellBtn.disabled=!S.basket;sellBtn.textContent=S.basket?('Sell basket · +$'+S.basket):'Sell basket';
  const log=document.getElementById('log');
@@ -187,6 +230,9 @@ function syncPanel(){
  }
 }
 document.getElementById('sell').onclick=sell;
+for(const k of['worm','corn','glow'])
+ document.getElementById('bait'+k[0].toUpperCase()+k.slice(1)).onclick=()=>{
+   S.bait=k;say(BAITS[k].label+' on the hook — '+BAITS[k].desc+'.');syncPanel();};
 document.getElementById('buyRod').onclick=()=>buy('rod');
 document.getElementById('buyReel').onclick=()=>buy('reel');
 document.getElementById('buyBait').onclick=()=>buy('bait');
@@ -214,6 +260,7 @@ addEventListener('keydown',e=>{
  else if(k==='arrowleft')S.aimX=Math.max(320,S.aimX-28);
  else if(k==='arrowright')S.aimX=Math.min(890,S.aimX+28);
  else if(k==='s')sell();
+ else if(k==='1'||k==='2'||k==='3'){S.bait=['worm','corn','glow'][+k-1];syncPanel();}
  else if(k==='h')S.help=!S.help;
  else if(k==='p')S.paused=!S.paused;
  else if(k==='m')S.muted=!S.muted;
@@ -489,12 +536,13 @@ window.__stage=function(n){S.banner=null;S.hooked=null;
    S.log=[{n:2,name:'Rainbow Trout',kg:1.4,val:28},{n:1,name:'Bluegill',kg:.3,val:3}];
    S.fish[0].x=560;S.fish[0].y=WATER+70;S.fish[1].x=680;S.fish[1].y=WATER+110;
    say('Bobber down. Wait for the bite…');}
- if(n===2){S.mins=640;S.count=3;S.basket=43;S.streak=3;S.bestStreak=3;S.hookQ='PERFECT';
+ if(n===2){S.mins=640;S.count=3;S.basket=43;S.streak=3;S.bestStreak=3;S.hookQ='PERFECT';S.bait='corn';
    S.log=[{n:3,name:'Yellow Perch',kg:0.9,val:12},{n:2,name:'Rainbow Trout',kg:1.4,val:28,stars:'★'},{n:1,name:'Bluegill',kg:.3,val:3}];
    S.hooked={sp:SPECIES[3],kg:2.6,x:600,y:WATER+22,stamina:64,ph:2};
    S.state='reeling';S.tension=58;S.reeling=true;S.bob=null;
    say('⭐ PERFECT HOOK! Streak ×3 — Hooked a Largemouth Bass! Hold to reel!');}
  if(n===3){S.mins=840;S.count=6;S.basket=75;S.coins=82;S.soldToday=122;S.up={rod:1,reel:0,bait:0};
+   S.bait='glow';S.quests[0].done=true;S.quests[1].done=true;
    S.streak=3;S.bestStreak=3;
    S.log=[{n:6,name:'Koi',kg:1.2,val:75,stars:'★★'},{n:5,name:'Channel Catfish',kg:2.0,val:44,stars:'★'},
           {n:4,name:'Largemouth Bass',kg:1.8,val:43,stars:'★'},{n:3,name:'Yellow Perch',kg:.9,val:12},

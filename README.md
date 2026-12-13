@@ -19,6 +19,11 @@ You fish from a pier from dawn (06:00) to dusk (19:00). Every cast costs
 - **Log & shop** — the ledger panel is always on screen: coins, unsold
   basket, the day's worth so far, itemised catch log, sell button, and a
   tackle shop (rod = calmer line, reel = faster haul, bait = rarer fish)
+- **Daily quests** — three rotating quests per day (count fish, perfect
+  streak, starred fish, a 2 kg+ catch, day worth) pay coin bonuses and
+  tick off live in the ledger panel
+- **Bait choice** — worm (balanced), corn (bass & carp ×2.4) or glow grub
+  (Moon Eel & koi ×3) on keys 1/2/3; pick the bait for the fish you want
 - **8 species** — Bluegill to Golden Carp, plus the Moon Eel that only
   rises at dusk; the sky arcs dawn → noon → sunset as the day runs
 - **Day end** — the ledger closes with fish counted, casts, best catch and
